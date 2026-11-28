@@ -1,4 +1,4 @@
-# Tên project lấy từ COMPOSE_PROJECT_NAME trong .env (vd ai5gd2n01) hoặc từ cờ -p.
+# Tên project lấy từ COMPOSE_PROJECT_NAME trong .env (vd ai5gd2n04) hoặc từ cờ -p.
 # KHÔNG dùng container_name: Compose tự đặt <project>-<service>-1 nên không đụng nhóm khác.
 services:
   proxy:
@@ -11,7 +11,6 @@ services:
     depends_on:
       app:
         condition: service_healthy
-    networks: [frontend]
     restart: unless-stopped
 
   app:
@@ -31,7 +30,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    networks: [frontend, backend]
     restart: unless-stopped
     # Không có "ports": app không public ra host
 
@@ -48,14 +46,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-    networks: [backend]
     restart: unless-stopped
     # Không có "ports": DB không public
 
 networks:
-  frontend: {}
-  backend:
-    internal: true   # DB không ra được internet, chỉ app nói chuyện được với DB
+  default:
+    # Server chung đã cạn dải IP mặc định của Docker -> chỉ định subnet riêng (Docker từ chối nếu trùng)
+    ipam:
+      config:
+        - subnet: ${NET_SUBNET:?NET_SUBNET is required}
 
 volumes:
   dbdata: {}         # named volume -> thực tế tên <project>_dbdata
