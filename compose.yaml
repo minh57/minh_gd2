@@ -1,0 +1,61 @@
+# Tên project lấy từ COMPOSE_PROJECT_NAME trong .env (vd ai5gd2n01) hoặc từ cờ -p.
+# KHÔNG dùng container_name: Compose tự đặt <project>-<service>-1 nên không đụng nhóm khác.
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    ports:
+      # Duy nhất 1 host port được publish, chỉ bind localhost
+      - "127.0.0.1:${HOST_PORT:?HOST_PORT is required}:80"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [frontend]
+    restart: unless-stopped
+
+  app:
+    # Image theo tag: local build mặc định, CI/CD truyền ghcr.io/...:<sha>
+    image: ${APP_IMAGE:-ai5gd2-app:local}
+    build:
+      context: ./app
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    init: true
+    environment:
+      EXAM_CODE: ${EXAM_CODE:?EXAM_CODE is required}
+      DB_HOST: db            # kết nối DB bằng service name
+      DB_USER: ai5
+      DB_NAME: ai5_exam
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [frontend, backend]
+    restart: unless-stopped
+    # Không có "ports": app không public ra host
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ai5
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: ai5_exam
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai5 -d ai5_exam"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [backend]
+    restart: unless-stopped
+    # Không có "ports": DB không public
+
+networks:
+  frontend: {}
+  backend:
+    internal: true   # DB không ra được internet, chỉ app nói chuyện được với DB
+
+volumes:
+  dbdata: {}         # named volume -> thực tế tên <project>_dbdata
